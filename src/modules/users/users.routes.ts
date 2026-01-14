@@ -14,8 +14,12 @@ export async function userRoutes(app: FastifyInstance) {
         {
             schema: {
                 tags: ['Users'],
+                security: [{ bearerAuth: [] }],
                 summary: 'Listar usuarios',
-                description: 'Obtiene una lista de todos los usuarios registrados',
+                description: 'Obtiene una lista de todos los usuarios registrados. Puede filtrar por rol.',
+                querystring: z.object({
+                    rol: z.enum(['ESTUDIANTE', 'TUTOR', 'DIRECTOR', 'COORDINADOR', 'COMITE', 'DOCENTE_INTEGRACION']).optional(),
+                }),
                 response: {
                     200: z.array(
                         z.object({
@@ -30,7 +34,12 @@ export async function userRoutes(app: FastifyInstance) {
             },
         },
         async (request, reply) => {
+            const { rol } = request.query;
+
             const users = await prisma.usuario.findMany({
+                where: {
+                    rol: rol as any,
+                },
                 select: {
                     id: true,
                     nombres: true,
@@ -49,6 +58,7 @@ export async function userRoutes(app: FastifyInstance) {
         {
             schema: {
                 tags: ['Users'],
+                security: [{ bearerAuth: [] }],
                 summary: 'Crear usuario',
                 body: z.object({
                     nombres: z.string(),
@@ -83,13 +93,20 @@ export async function userRoutes(app: FastifyInstance) {
 
             const hashedPassword = await hashPassword(clave);
 
+            // Create user with corresponding profile (Empty profile for now, can be updated later)
             const newUser = await prisma.usuario.create({
                 data: {
                     nombres,
                     apellidos,
                     correoInstitucional,
                     clave: hashedPassword,
-                    rol: rol as any, // Cast to match Prisma Enum
+                    rol: rol as any,
+                    estudiante: rol === 'ESTUDIANTE' ? { create: {} } : undefined,
+                    tutor: rol === 'TUTOR' ? { create: {} } : undefined,
+                    director: rol === 'DIRECTOR' ? { create: {} } : undefined,
+                    coordinador: rol === 'COORDINADOR' ? { create: {} } : undefined,
+                    docente: rol === 'DOCENTE_INTEGRACION' ? { create: {} } : undefined,
+                    miembroComite: rol === 'COMITE' ? { create: {} } : undefined,
                 },
             });
 
@@ -107,6 +124,7 @@ export async function userRoutes(app: FastifyInstance) {
         {
             schema: {
                 tags: ['Users'],
+                security: [{ bearerAuth: [] }],
                 summary: 'Obtener usuario por ID',
                 params: z.object({
                     id: z.coerce.number(),
@@ -143,12 +161,60 @@ export async function userRoutes(app: FastifyInstance) {
         }
     );
 
+    // PUT /:id - Update user
+    app.withTypeProvider<ZodTypeProvider>().put(
+        '/:id',
+        {
+            schema: {
+                tags: ['Users'],
+                security: [{ bearerAuth: [] }],
+                summary: 'Actualizar usuario',
+                params: z.object({
+                    id: z.coerce.number(),
+                }),
+                body: z.object({
+                    nombres: z.string().optional(),
+                    apellidos: z.string().optional(),
+                    rol: z.enum(['ESTUDIANTE', 'TUTOR', 'DIRECTOR', 'COORDINADOR', 'COMITE', 'DOCENTE_INTEGRACION']).optional(),
+                }),
+                response: {
+                    200: z.object({
+                        id: z.number(),
+                        nombres: z.string(),
+                        apellidos: z.string(),
+                        rol: z.string(),
+                    }),
+                    404: z.object({ message: z.string() }),
+                },
+            },
+        },
+        async (request, reply) => {
+            const { id } = request.params;
+            const { nombres, apellidos, rol } = request.body;
+            try {
+                const updated = await prisma.usuario.update({
+                    where: { id },
+                    data: { nombres, apellidos, rol: rol as any },
+                });
+                return {
+                    id: updated.id,
+                    nombres: updated.nombres,
+                    apellidos: updated.apellidos,
+                    rol: updated.rol,
+                };
+            } catch (error) {
+                return reply.status(404).send({ message: 'Usuario no encontrado' });
+            }
+        }
+    );
+
     // DELETE /:id - Delete user
     app.withTypeProvider<ZodTypeProvider>().delete(
         '/:id',
         {
             schema: {
                 tags: ['Users'],
+                security: [{ bearerAuth: [] }],
                 summary: 'Eliminar usuario',
                 params: z.object({
                     id: z.coerce.number(),

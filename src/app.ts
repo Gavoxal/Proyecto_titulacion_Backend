@@ -7,6 +7,11 @@ import { fastifySwaggerUi } from '@fastify/swagger-ui';
 import fastifyJwt from '@fastify/jwt';
 import { authRoutes } from './modules/auth/auth.routes';
 import { userRoutes } from './modules/users/users.routes';
+import { prerequisiteRoutes } from './modules/prerequisites/prerequisites.routes';
+import { proposalRoutes } from './modules/proposals/proposals.routes';
+import { advanceRoutes } from './modules/advances/advances.routes';
+import { studentRoutes } from './modules/students/students.routes';
+import { academicRoutes } from './modules/academic/academic.routes';
 
 const server = Fastify({
     logger: true,
@@ -53,6 +58,11 @@ server.register(fastifySwaggerUi, {
 // Routes
 server.register(authRoutes, { prefix: '/auth' });
 server.register(userRoutes, { prefix: '/users' });
+server.register(prerequisiteRoutes, { prefix: '/prerequisites' });
+server.register(proposalRoutes, { prefix: '/proposals' });
+server.register(advanceRoutes, { prefix: '/advances' });
+server.register(studentRoutes, { prefix: '/students' });
+server.register(academicRoutes); // Registers /tutors, /directors, etc.
 
 // Health check
 server.get('/health', async () => {
