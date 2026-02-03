@@ -57,6 +57,48 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                     },
                     required: ["rol_simulado"]
                 }
+            },
+            {
+                name: "consultar_datos_estudiante",
+                description: "Obtiene toda la información personalizada de un estudiante: perfil, propuestas, actividades, tareas pendientes y avances. Protegido por RLS.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        cedula: {
+                            type: "string",
+                            description: "Número de cédula del estudiante (ej: 5544332211)"
+                        }
+                    },
+                    required: ["cedula"]
+                }
+            },
+            {
+                name: "ver_propuestas_estudiante",
+                description: "Muestra solo las propuestas de titulación de un estudiante específico.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        cedula: {
+                            type: "string",
+                            description: "Número de cédula del estudiante"
+                        }
+                    },
+                    required: ["cedula"]
+                }
+            },
+            {
+                name: "ver_tareas_pendientes",
+                description: "Muestra las tareas/actividades que el estudiante tiene pendientes de entregar.",
+                inputSchema: {
+                    type: "object",
+                    properties: {
+                        cedula: {
+                            type: "string",
+                            description: "Número de cédula del estudiante"
+                        }
+                    },
+                    required: ["cedula"]
+                }
             }
         ]
     };
@@ -67,50 +109,107 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
 // ==========================================
 // Aquí ocurre la magia cuando Claude decide usar una herramienta.
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    // Verificamos qué herramienta se pidió
-    if (request.params.name !== "ver_usuarios") {
-        throw new Error("Herramienta no encontrada");
-    }
-
-    // Validamos los datos de entrada con Zod (¡Siempre validar!)
-    const inputSchema = z.object({
-        rol_simulado: z.enum(["DIRECTOR", "ESTUDIANTE", "TUTOR"])
-    });
+    const connection = await mysql.createConnection(DB_CONFIG);
+    console.error(`[MCP] Conectado a BD. Herramienta: ${request.params.name}`);
 
     try {
-        const { rol_simulado } = inputSchema.parse(request.params.arguments);
+        // ==========================================
+        // Herramienta 1: ver_usuarios (original)
+        // ==========================================
+        if (request.params.name === "ver_usuarios") {
+            const inputSchema = z.object({
+                rol_simulado: z.enum(["DIRECTOR", "ESTUDIANTE", "TUTOR"])
+            });
+            const { rol_simulado } = inputSchema.parse(request.params.arguments);
 
-        // Conectamos a la BD por CADA petición (para asegurar estado limpio)
-        const connection = await mysql.createConnection(DB_CONFIG);
-        console.error(`[MCP] Conectado a BD. Simulando rol: ${rol_simulado}`);
-
-        try {
-            // ============================================================
-            // 5. IMPLEMENTACIÓN DE RLS (Row-Level Security) MANUAL
-            // ============================================================
-            // Paso A: "Context Setting"
-            // Antes de pedir datos, le decimos a la BD "quiénes somos" ahora mismo.
-            // Seteamos una variable de sesión (@app_current_role).
             await connection.execute("SET @app_current_role = ?", [rol_simulado]);
-
-            // Paso B: Consulta
-            // Consultamos la VISTA (v_usuarios_rls), NO la tabla directa.
-            // La vista usa la variable de arriba para decidir internamente 
-            // qué filas devolver. La seguridad está en el motor de BD, no en el JS.
             const [rows] = await connection.execute("SELECT * FROM v_usuarios_rls");
 
-            // Devolvemos el resultado a Claude en formato JSON texto
             return {
                 content: [{
                     type: "text",
                     text: JSON.stringify(rows, null, 2)
                 }]
             };
-
-        } finally {
-            // Importante: Cerrar conexión siempre, pase lo que pase.
-            await connection.end();
         }
+
+        // ==========================================
+        // Herramienta 2: consultar_datos_estudiante
+        // ==========================================
+        if (request.params.name === "consultar_datos_estudiante") {
+            const inputSchema = z.object({
+                cedula: z.string()
+            });
+            const { cedula } = inputSchema.parse(request.params.arguments);
+
+            // Establecer contexto con la cédula del estudiante
+            await connection.execute("SET @student_cedula = ?", [cedula]);
+
+            // Consultar todas las vistas
+            const [perfil] = await connection.execute("SELECT * FROM v_perfil_estudiante");
+            const [propuestas] = await connection.execute("SELECT * FROM v_propuestas_estudiante");
+            const [actividades] = await connection.execute("SELECT * FROM v_actividades_estudiante");
+            const [tareasPendientes] = await connection.execute("SELECT * FROM v_tareas_pendientes_estudiante");
+            const [avances] = await connection.execute("SELECT * FROM v_avances_estudiante");
+
+            const resultado = {
+                perfil: perfil[0] || null,
+                propuestas: propuestas,
+                actividades: actividades,
+                tareas_pendientes: tareasPendientes,
+                avances: avances
+            };
+
+            return {
+                content: [{
+                    type: "text",
+                    text: JSON.stringify(resultado, null, 2)
+                }]
+            };
+        }
+
+        // ==========================================
+        // Herramienta 3: ver_propuestas_estudiante
+        // ==========================================
+        if (request.params.name === "ver_propuestas_estudiante") {
+            const inputSchema = z.object({
+                cedula: z.string()
+            });
+            const { cedula } = inputSchema.parse(request.params.arguments);
+
+            await connection.execute("SET @student_cedula = ?", [cedula]);
+            const [propuestas] = await connection.execute("SELECT * FROM v_propuestas_estudiante");
+
+            return {
+                content: [{
+                    type: "text",
+                    text: JSON.stringify(propuestas, null, 2)
+                }]
+            };
+        }
+
+        // ==========================================
+        // Herramienta 4: ver_tareas_pendientes
+        // ==========================================
+        if (request.params.name === "ver_tareas_pendientes") {
+            const inputSchema = z.object({
+                cedula: z.string()
+            });
+            const { cedula } = inputSchema.parse(request.params.arguments);
+
+            await connection.execute("SET @student_cedula = ?", [cedula]);
+            const [tareas] = await connection.execute("SELECT * FROM v_tareas_pendientes_estudiante");
+
+            return {
+                content: [{
+                    type: "text",
+                    text: JSON.stringify(tareas, null, 2)
+                }]
+            };
+        }
+
+        // Herramienta no encontrada
+        throw new Error(`Herramienta '${request.params.name}' no encontrada`);
 
     } catch (error) {
         return {
@@ -120,6 +219,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 isError: true
             }]
         };
+    } finally {
+        await connection.end();
     }
 });
 
