@@ -6,7 +6,7 @@ const DB_CONFIG = {
     host: 'localhost',
     user: 'root',
     password: 'root',
-    database: 'db-proyecto-titulacion',
+    database: 'proyectouide',
     multipleStatements: true
 };
 
@@ -37,8 +37,10 @@ async function setupRLS() {
         await connection.query(`DROP FUNCTION IF EXISTS get_app_role;`);
 
         // Esta función lee la memoria de la sesión actual
+        // CHARSET y COLLATE especificados para evitar conflictos de colación
         await connection.query(`
             CREATE FUNCTION get_app_role() RETURNS VARCHAR(50) 
+            CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
             DETERMINISTIC 
             READS SQL DATA
             BEGIN
@@ -57,12 +59,13 @@ async function setupRLS() {
 
         // AQUÍ ESTÁ LA LÓGICA DE SEGURIDAD:
         // "Solo devuelve filas SI el rol devuelto por la función es 'DIRECTOR'"
+        // Usamos COLLATE para forzar la misma colación en ambos lados de la comparación
         await connection.query(`
             CREATE VIEW v_usuarios_rls AS
             SELECT *
             FROM usuarios
             WHERE 
-                get_app_role() = 'DIRECTOR';
+                get_app_role() COLLATE utf8mb4_unicode_ci = 'DIRECTOR' COLLATE utf8mb4_unicode_ci;
         `);
 
         // ============================================================
@@ -74,10 +77,10 @@ async function setupRLS() {
         // NO tiene acceso directo a la tabla 'usuarios' original.
         console.log(' Asignando permisos limitados...');
         await connection.query(`
-            GRANT SELECT ON \`db-proyecto-titulacion\`.v_usuarios_rls TO 'mcp_agent'@'%';
+            GRANT SELECT ON \`proyectouide\`.v_usuarios_rls TO 'mcp_agent'@'%';
         `);
         await connection.query(`
-            GRANT EXECUTE ON FUNCTION \`db-proyecto-titulacion\`.get_app_role TO 'mcp_agent'@'%';
+            GRANT EXECUTE ON FUNCTION \`proyectouide\`.get_app_role TO 'mcp_agent'@'%';
         `);
 
         await connection.query('FLUSH PRIVILEGES;'); // Aplicar cambios

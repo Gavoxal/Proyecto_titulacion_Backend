@@ -18,7 +18,10 @@ const DB_CONFIG = {
     host: 'localhost',
     user: 'mcp_agent',             // Usuario restringido
     password: 'Agent_Secret_Pass_123!',
-    database: 'db-proyecto-titulacion'
+    database: 'proyectouide',
+    ssl: {
+        rejectUnauthorized: false
+    }
 };
 
 // ==========================================
